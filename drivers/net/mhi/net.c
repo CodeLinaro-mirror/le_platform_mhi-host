@@ -225,8 +225,6 @@ static void mhi_net_dl_callback(struct mhi_device *mhi_dev,
 		u64_stats_update_end(&mhi_netdev->stats.rx_syncp);
 
 		if (mhi_netdev->ethernet_if) {
-			skb_copy_to_linear_data(skb, skb->data,
-						mhi_res->bytes_xferd);
 			skb->protocol = eth_type_trans(skb, mhi_netdev->ndev);
 		} else {
 			switch (skb->data[0] & 0xf0) {
