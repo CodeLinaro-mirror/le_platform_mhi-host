@@ -12,6 +12,7 @@
 #include <linux/skbuff.h>
 #include <linux/u64_stats_sync.h>
 #include <linux/etherdevice.h>
+#include <linux/version.h>
 
 #include "mhi.h"
 
@@ -347,9 +348,12 @@ static int mhi_net_probe(struct mhi_device *mhi_dev,
 		return -ENOMEM;
 
 	if (info->ethernet_if) {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 17, 0)
+		eth_hw_addr_random(ndev);
+#else
 		eth_random_addr(ndev->dev_addr);
-		if (!is_valid_ether_addr(ndev->dev_addr))
-			return -EADDRNOTAVAIL;
+		ndev->addr_assign_type = NET_ADDR_RANDOM;
+#endif
 	}
 
 	mhi_netdev = netdev_priv(ndev);
@@ -370,14 +374,14 @@ static int mhi_net_probe(struct mhi_device *mhi_dev,
 	/* Start MHI channels */
 	err = mhi_prepare_for_transfer(mhi_dev, 0);
 	if (err)
-		return err;
+		goto out_err;
 
 	/* Number of transfer descriptors determines size of the queue */
 	mhi_netdev->rx_queue_sz = mhi_get_free_desc_count(mhi_dev, DMA_FROM_DEVICE);
 
 	err = register_netdev(ndev);
 	if (err)
-		goto out_err;
+		goto out_err_unprepare;
 
 	if (mhi_netdev->proto) {
 		err = mhi_netdev->proto->init(mhi_netdev);
@@ -389,6 +393,8 @@ static int mhi_net_probe(struct mhi_device *mhi_dev,
 
 out_err_proto:
 	unregister_netdev(ndev);
+out_err_unprepare:
+	mhi_unprepare_from_transfer(mhi_dev);
 out_err:
 	free_netdev(ndev);
 	return err;
